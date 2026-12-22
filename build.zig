@@ -24,8 +24,16 @@ fn _addTermbox(b: *Build, exe: *Build.Step.Compile) void {
         "-D_DARWIN_C_SOURCE", // Needed for macOS and SIGWINCH def
     };
 
-    for (termbox_sources) |termbox_source|
-        exe.addCSourceFile(.{ .file = b.path(termbox_source), .flags = &termbox_cflags });
+    // Asciiverse: on Windows, termbox.c with our Windows console code
+    // (asciiverse/termbox/termbox.c: the submodule's file plus _WIN32 parts)
+    const windows = exe.rootModuleTarget().os.tag == .windows;
+    for (termbox_sources) |termbox_source| {
+        const file = if (windows and std.mem.endsWith(u8, termbox_source, "/termbox.c"))
+            "asciiverse/termbox/termbox.c"
+        else
+            termbox_source;
+        exe.addCSourceFile(.{ .file = b.path(file), .flags = &termbox_cflags });
+    }
 }
 
 pub fn build(b: *Build) void {

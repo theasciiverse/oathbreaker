@@ -5,7 +5,8 @@
 // beside the binary, wherever the game is started from, and everything it
 // writes goes to the state folder:
 //
-//   $XDG_STATE_HOME/oathbreaker/          (default ~/.local/state/oathbreaker)
+//   $XDG_STATE_HOME/oathbreaker/          (default ~/.local/state/oathbreaker;
+//                                          on Windows %APPDATA%\oathbreaker)
 //     morgue/      the record of every finished run, as upstream writes it
 //     session.log  this session's log (std.log), started fresh each run
 //
@@ -33,6 +34,12 @@ fn statePath(alloc: std.mem.Allocator) ?[]u8 {
     if (envOwned(alloc, "XDG_STATE_HOME")) |x| {
         defer alloc.free(x);
         return std.fs.path.join(alloc, &.{ x, "oathbreaker" }) catch null;
+    }
+    if (builtin.os.tag == .windows) {
+        if (envOwned(alloc, "APPDATA")) |a| {
+            defer alloc.free(a);
+            return std.fs.path.join(alloc, &.{ a, "oathbreaker" }) catch null;
+        }
     }
     const home_var = if (builtin.os.tag == .windows) "USERPROFILE" else "HOME";
     if (envOwned(alloc, home_var)) |h| {

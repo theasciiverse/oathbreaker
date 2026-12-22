@@ -57,8 +57,22 @@ No rule, text, map or item is changed.
   macOS is not supported, meaning its SDL edition; termbox already has the
   macOS definitions it needs (`_DARWIN_C_SOURCE`), and Zig 0.14 cross
   builds both macOS targets without errors. Not yet played on a Mac.
-- **No Windows:** termbox needs a POSIX terminal (`termios`,
-  `sys/select.h`). Upstream's Windows builds are the SDL edition.
+- **Windows 10 and later** (x64 and ARM64, since v4.1.0-av.2): the
+  terminal edition, cross-built by Zig as MinGW-style programs
+  (`x86_64-pc-windows-gnu`, `aarch64-pc-windows-gnu`; upstream's Windows
+  builds are the SDL edition). termbox needed a POSIX terminal
+  (`termios`, `select`, `SIGWINCH`), so for Windows targets `build.zig`
+  compiles `asciiverse/termbox/termbox.c` instead: the submodule's
+  `termbox.c` (left unchanged) with Windows code under `_WIN32`: the console in
+  VT mode takes the same escape sequences, keys arrive through
+  `ReadConsoleInputW` and go into termbox's input buffer as the same UTF-8
+  bytes a terminal sends, a console resize is termbox's resize event, the
+  size comes from the console window, `TERM` defaults to termbox's
+  built-in `xterm`, and `wcwidth()`, which Windows' C library lacks, is
+  a shortened copy of Markus Kuhn's public-domain one. The state folder
+  (`src/asciiverse.zig`) is `%APPDATA%\oathbreaker` on Windows. The release
+  workflow runs upstream's tester mode on both Windows runners before it
+  releases.
 
 ## Packaging
 

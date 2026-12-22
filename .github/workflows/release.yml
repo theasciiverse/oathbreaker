@@ -7,10 +7,12 @@
 # Tags look like v4.1.0-av.1: upstream's release, then our packaging
 # release. Zig cross-compiles, so one Linux runner builds every target:
 # Linux static (musl) and macOS 11 and later; Zig signs the Apple Silicon
-# binary ad hoc. No Windows: termbox needs a POSIX terminal (termios,
-# sys/select.h); upstream's Windows builds are SDL only.
+# binary ad hoc. Windows x64 and ARM64 (MinGW-style, from Zig): termbox
+# with our Windows console code (third_party/termbox/src/termbox.c, under
+# _WIN32), <id>-<target>.zip, checked on the Windows runners in upstream's
+# tester mode before the release.
 #
-# Each archive: the oathbreaker binary at the top, where av looks for it,
+# Each archive: the oathbreaker binary (oathbreaker.exe) at the top, where av looks for it,
 # data/ beside it (without data/font, which only the SDL edition draws),
 # COPYING, PATCHES.md and our README.md.
 
@@ -65,20 +67,68 @@ jobs:
             rm -rf stage && mkdir -p stage
             zig build -Doptimize=ReleaseSafe -Dstrip=true -Dcpu=baseline \
               -Dtarget="$zigtarget" --prefix "out/$target"
-            cp "out/$target/bin/$BIN" "stage/$BIN"
+            x=; case $target in *windows*) x=.exe ;; esac
+            cp "out/$target/bin/$BIN$x" "stage/$BIN$x"
             cp -r "out/$target/bin/data" stage/data
             rm -rf stage/data/font
-            file "stage/$BIN"
+            file "stage/$BIN$x"
             cp COPYING PATCHES.md stage/
             cp asciiverse/README.md stage/README.md
-            tar -czf "dist/$ID-$target.tar.gz" -C stage .
+            if [ -n "$x" ]; then
+              (cd stage && zip -q -r "../dist/$ID-$target.zip" .)
+            else
+              tar -czf "dist/$ID-$target.tar.gz" -C stage .
+            fi
           done <<'TARGETS'
           x86_64-unknown-linux-musl x86_64-linux-musl
           aarch64-unknown-linux-musl aarch64-linux-musl
           x86_64-apple-darwin x86_64-macos.11.0
           aarch64-apple-darwin aarch64-macos.11.0
+          x86_64-pc-windows-gnu x86_64-windows-gnu
+          aarch64-pc-windows-gnu aarch64-windows-gnu
           TARGETS
           ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*
+
+  # the Windows builds run upstream's tester mode on Windows before release,
+  # as the native build does above
+  windows-check:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-gnu, runner: windows-2025 }
+          - { target: aarch64-pc-windows-gnu, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Tester mode
+        shell: pwsh
+        run: |
+          Expand-Archive "dist/$env:ID-${{ matrix.target }}.zip" -DestinationPath game
+          $env:OATHBREAKER_STATE_DIR = "$env:RUNNER_TEMP\state"
+          $env:RL_SEED = "0xdefaced_cafe"
+          $env:RL_MODE = "tester"
+          Set-Location game
+          & .\oathbreaker.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  release:
+    needs: [build, windows-check]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
 
       - name: Checksums
         working-directory: dist
